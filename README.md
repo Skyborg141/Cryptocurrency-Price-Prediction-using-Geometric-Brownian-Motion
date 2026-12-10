@@ -21,7 +21,7 @@ A Monte Carlo simulator for cryptocurrency prices, with backtests against real d
 **Answer practical questions**
 - Chance of reaching a target price at any time before the horizon, and of being beyond it at the end
 - Investment view: median value, profit or loss, value at risk, expected shortfall and biggest drop along the way
-- Amounts in US dollars or Bangladeshi taka (live rate, editable)
+- Amounts in any of about 160 world currencies, with daily exchange rates from ExchangeRate-API (fallback: the open-source fawazahmed0 currency API); the rate can be edited
 - Compare two coins in percent terms
 
 **Share**

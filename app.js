@@ -38,7 +38,7 @@ const state = {
   p: null, sim: null, cmp: null,
   reveal: 1, hover: null, view: null,
   cov: null, covKey: '', norm: null, normKey: '',
-  coinB: null, targetAuto: true, lastRate: 1, fxLoaded: false,
+  coinB: null, targetAuto: true, lastRate: 1, fx: null, fxManual: false,
 };
 
 const F = {};
@@ -47,18 +47,35 @@ for (const id of ['coin', 'window', 'offset', 'model', 'compare', 'nu', 'lam', '
 
 /* ---------- formatting (amounts are stored in USD and shown in the chosen currency) ---------- */
 
-const rate = () => (F.currency.value === 'BDT' ? (parseFloat(F.fx.value) > 0 ? parseFloat(F.fx.value) : 122) : 1);
-const sym = () => (F.currency.value === 'BDT' ? '৳' : '$');
-const curCode = () => F.currency.value;
+const rate = () => (curCode() === 'USD' ? 1 : parseFloat(F.fx.value));
+// Currency formatting: the local symbol where it is unambiguous (€, ৳, ₹), otherwise a prefixed one (A$, CA$).
+const fmtCache = {};
+function curFmt(d, short) {
+  const code = curCode(), key = `${code}|${d}|${short ? 1 : 0}`;
+  if (fmtCache[key]) return fmtCache[key];
+  const base = { style: 'currency', currency: code };
+  let display = 'narrowSymbol';
+  try {
+    const narrow = new Intl.NumberFormat('en-US', { ...base, currencyDisplay: 'narrowSymbol' }).formatToParts(1).find(p => p.type === 'currency').value;
+    if (narrow === '$' && code !== 'USD') display = 'symbol';
+    fmtCache[key] = new Intl.NumberFormat('en-US', short
+      ? { ...base, currencyDisplay: display, notation: 'compact', maximumSignificantDigits: 3 }
+      : { ...base, currencyDisplay: display, minimumFractionDigits: d, maximumFractionDigits: d });
+  } catch (err) {
+    fmtCache[key] = { format: v => `${code} ${v.toLocaleString('en-US', { maximumFractionDigits: short ? 1 : d })}` };
+  }
+  return fmtCache[key];
+}
+// Amounts stay in US dollars until the chosen currency has a rate.
+const curCode = () => (F.currency.value !== 'USD' && parseFloat(F.fx.value) > 0 ? F.currency.value : 'USD');
 function money(usd) {
   const v = usd * rate(), a = Math.abs(v);
   const d = a >= 1000 ? 0 : a >= 1 ? 2 : a >= 0.01 ? 4 : 6;
-  return (v < 0 ? '−' : '') + sym() + a.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  return (v < 0 ? '−' : '') + curFmt(d).format(a);
 }
-const cfmt = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 function compact(usd) {
   const v = usd * rate();
-  return Math.abs(v) >= 1000 ? (v < 0 ? '−' : '') + sym() + cfmt.format(Math.abs(v)) : money(usd);
+  return Math.abs(v) >= 1000 ? (v < 0 ? '−' : '') + curFmt(0, true).format(Math.abs(v)) : money(usd);
 }
 const signedMoney = usd => (usd >= 0 ? '+' : '−') + money(Math.abs(usd));
 const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
@@ -776,9 +793,9 @@ function rerender() {
   state.figs = {};
   renderNumbers(); renderSteps(); drawPaths(); drawHist(); renderCoinTable(); drawCoin(); syncURL();
 }
-F.currency.addEventListener('change', async () => {
+F.currency.addEventListener('change', () => {
   const r0 = state.lastRate;
-  if (F.currency.value === 'BDT' && !state.fxLoaded) await loadFx();
+  applyRate();
   const r1 = rate();
   if (!state.targetAuto && F.targetIn.value) F.targetIn.value = String(+(parseFloat(F.targetIn.value) * r1 / r0).toPrecision(4));
   if (F.amount.value) F.amount.value = String(+(parseFloat(F.amount.value) * r1 / r0).toFixed(2));
@@ -786,11 +803,12 @@ F.currency.addEventListener('change', async () => {
   rerender();
 });
 F.fx.addEventListener('input', () => later(() => {
-  if (F.currency.value !== 'BDT') return;
+  if (F.currency.value === 'USD' || !(parseFloat(F.fx.value) > 0)) return;
+  state.fxManual = true;
   const r0 = state.lastRate, r1 = rate();
   if (F.amount.value) F.amount.value = String(+(parseFloat(F.amount.value) * r1 / r0).toFixed(2));
   if (!state.targetAuto && F.targetIn.value) F.targetIn.value = String(+(parseFloat(F.targetIn.value) * r1 / r0).toPrecision(4));
-  state.lastRate = r1; $('fxNote').textContent = 'Your own rate'; rerender();
+  state.lastRate = r1; $('fxNote').textContent = 'Your own rate. Pick the currency again to go back to today’s rate.'; rerender();
 }));
 
 /* ---------- live prices ---------- */
@@ -871,18 +889,6 @@ F.offset.addEventListener('input', () => { offsetLabel(); later(() => { applyEst
 loadBtn.addEventListener('click', () => loadLive({ force: true }));
 $('coinBtn').addEventListener('click', () => runCoinCompare(true));
 
-async function loadFx() {
-  try {
-    const j = await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=bdt');
-    const v = j && j.tether && j.tether.bdt;
-    if (!(v > 0)) throw new Error('no rate');
-    F.fx.value = String(+v.toFixed(2));
-    state.fxLoaded = true;
-    $('fxNote').textContent = 'Today’s rate from CoinGecko';
-  } catch (err) {
-    $('fxNote').textContent = 'Couldn’t load today’s rate. Edit it if it’s out of date.';
-  }
-}
 
 /* ---------- play day by day ---------- */
 
@@ -920,14 +926,83 @@ playBtn.addEventListener('click', () => {
   });
 });
 
+/* ---------- world currencies and exchange rates ---------- */
+
+const POPULAR = ['USD', 'EUR', 'GBP', 'BDT', 'INR', 'PKR', 'JPY', 'CNY', 'KRW', 'AUD', 'CAD', 'CHF', 'SGD', 'MYR', 'AED', 'SAR'];
+const currencyNames = (() => { try { return new Intl.DisplayNames(['en'], { type: 'currency' }); } catch (err) { return null; } })();
+const curName = c => { try { return currencyNames ? currencyNames.of(c) : c; } catch (err) { return c; } };
+function validCodes() { try { return new Set(Intl.supportedValuesOf('currency')); } catch (err) { return null; } }
+
+function fillCurrencies(codes) {
+  const keep = F.currency.value;
+  const all = [...new Set(['USD', ...codes])].filter(c => /^[A-Z]{3}$/.test(c));
+  const pop = POPULAR.filter(c => all.includes(c));
+  const rest = all.filter(c => !pop.includes(c)).sort((a, b) => curName(a).localeCompare(curName(b)));
+  const opt = c => `<option value="${c}">${curName(c)} (${c})</option>`;
+  F.currency.innerHTML = `<optgroup label="Common">${pop.map(opt).join('')}</optgroup><optgroup label="All currencies, A to Z">${rest.map(opt).join('')}</optgroup>`;
+  F.currency.value = all.includes(keep) ? keep : 'USD';
+}
+
+async function fawazRates(url) {
+  const j = await getJSON(url), usd = j && j.usd;
+  if (!usd) throw new Error('no rates');
+  const valid = validCodes(), rates = { USD: 1 };
+  for (const [k, v] of Object.entries(usd)) {
+    const c = k.toUpperCase();
+    if (v > 0 && /^[A-Z]{3}$/.test(c) && (!valid || valid.has(c))) rates[c] = v;
+  }
+  return { rates, time: Date.parse(j.date), src: 'the fawazahmed0 currency API', url: 'https://github.com/fawazahmed0/exchange-api' };
+}
+
+// Daily reference rates for every currency, from ExchangeRate-API with two open-source mirrors as fallbacks.
+async function loadRates() {
+  const sources = [
+    async () => {
+      const j = await getJSON('https://open.er-api.com/v6/latest/USD');
+      if (j.result !== 'success' || !j.rates) throw new Error('no rates');
+      return { rates: j.rates, time: j.time_last_update_unix * 1000, src: 'ExchangeRate-API', url: 'https://www.exchangerate-api.com' };
+    },
+    () => fawazRates('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json'),
+    () => fawazRates('https://latest.currency-api.pages.dev/v1/currencies/usd.min.json'),
+  ];
+  for (const src of sources) {
+    try {
+      state.fx = await src();
+      fillCurrencies(Object.keys(state.fx.rates));
+      $('curNote').textContent = `${Object.keys(state.fx.rates).length} currencies, rates updated daily`;
+      return;
+    } catch (err) { /* try the next source */ }
+  }
+  const valid = validCodes();
+  fillCurrencies(valid ? [...valid] : POPULAR);
+  $('curNote').textContent = 'Couldn’t load exchange rates. You can pick a currency and type its rate.';
+}
+
+function applyRate() {
+  const code = F.currency.value, note = $('fxNote');
+  state.fxManual = false;
+  $('fxLbl').textContent = code === 'USD' ? 'Exchange rate' : `${curName(code)} per US dollar`;
+  if (code === 'USD') { F.fx.value = '1'; F.fx.disabled = true; note.textContent = 'Prices are in US dollars'; return; }
+  F.fx.disabled = false;
+  const r = state.fx && state.fx.rates[code];
+  if (r > 0) {
+    F.fx.value = String(+r.toPrecision(6));
+    note.innerHTML = `Rates by <a href="${state.fx.url}" rel="noopener" target="_blank">${state.fx.src}</a>, updated ${longDate(state.fx.time)}`;
+  } else {
+    F.fx.value = '';
+    note.textContent = `No live rate for ${code}. Type how many ${code} one US dollar buys; until then amounts stay in US dollars.`;
+  }
+}
+
 /* ---------- shareable links ---------- */
 
 const LINK = { c: 'coin', w: 'window', m: 'model', k: 'compare', s0: 'S0', mu: 'mu', sg: 'sigma', d: 'days', n: 'paths', sd: 'seed',
-  nu: 'nu', l: 'lam', mj: 'muJ', sj: 'sJ', a: 'alpha', b: 'beta', g0: 'g0', cur: 'currency', fx: 'fx', amt: 'amount', cb: 'coinB' };
+  nu: 'nu', l: 'lam', mj: 'muJ', sj: 'sJ', a: 'alpha', b: 'beta', g0: 'g0', cur: 'currency', amt: 'amount', cb: 'coinB' };
 function linkQuery() {
   const q = new URLSearchParams();
   for (const [k, id] of Object.entries(LINK)) if (F[id].value !== '') q.set(k, F[id].value);
   if (offset() > 0) q.set('o', offset());
+  if (state.fxManual) q.set('fx', F.fx.value);
   if (!state.targetAuto && F.targetIn.value) q.set('t', F.targetIn.value);
   return q.toString();
 }
@@ -979,6 +1054,19 @@ $('pngBtn').addEventListener('click', () => {
   out.toBlob(b => b && download(b, `${fileBase()}.png`), 'image/png');
 });
 
+/* ---------- appearance: auto, light or dark ---------- */
+
+const THEME_KEY = 'stochastoshi-theme';
+const themeBtns = document.querySelectorAll('[data-theme-set]');
+function setTheme(t, save) {
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  else { t = 'auto'; document.documentElement.removeAttribute('data-theme'); }
+  themeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
+  if (save) { try { t === 'auto' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch (err) { /* storage unavailable */ } }
+}
+themeBtns.forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet, true)));
+setTheme(document.documentElement.getAttribute('data-theme') || 'auto', false);
+
 /* ---------- redraw on resize and theme change ---------- */
 
 const ro = new ResizeObserver(() => drawAll());
@@ -1006,11 +1094,22 @@ if (q.has('s0')) {
     F[id].value = v;
   }
   if (q.has('t')) { F.targetIn.value = q.get('t'); state.targetAuto = false; }
-  state.lastRate = rate();
   run(false);
   loadLive({ keepInputs: true, offset: parseInt(q.get('o'), 10) || 0 });
 } else {
   run(false);
   loadLive();
 }
+
+// Currencies load alongside the prices; a shared link's currency and rate are applied once the list is in.
+loadRates().then(() => {
+  const want = q.get('cur');
+  if (want && [...F.currency.options].some(o => o.value === want)) F.currency.value = want;
+  applyRate();
+  if (q.has('fx') && F.currency.value !== 'USD' && parseFloat(q.get('fx')) > 0) {
+    F.fx.value = q.get('fx'); state.fxManual = true; $('fxNote').textContent = 'Rate from the shared link';
+  }
+  state.lastRate = rate();
+  rerender();
+});
 }

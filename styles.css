@@ -44,7 +44,13 @@ code{overflow-wrap:anywhere}
 
 /* header */
 .top{border-top:12px solid var(--ink);padding-bottom:12px}
-.brand{margin:0 0 18px;font-stretch:125%;font-weight:800;font-size:17px}
+.topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-bottom:18px}
+.theme{display:inline-flex;border:2px solid var(--ink)}
+.theme button{min-height:40px;padding:0 14px;border:0;background:transparent;color:var(--ink);font-size:14px}
+.theme button+button{border-left:2px solid var(--ink)}
+.theme button:hover{background:var(--field);color:var(--ink)}
+.theme button[aria-pressed=true],.theme button[aria-pressed=true]:hover{background:var(--ink);color:var(--bg)}
+.brand{margin:0;font-stretch:125%;font-weight:800;font-size:17px}
 .brand a{text-decoration:none}
 .brand a::after{content:"";display:inline-block;width:.5em;height:.5em;background:var(--red);margin-left:.35em}
 .lede{max-width:68ch;font-size:17px;margin:14px 0 6px}
@@ -91,6 +97,8 @@ legend{font-weight:800;font-size:16px;padding:0;margin-bottom:12px}
 .grid.two{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:18px}
 label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 label small{font-weight:400;color:var(--grey);font-size:13px;min-height:1.3em}
+label small a{color:inherit}
+input:disabled{opacity:.55}
 label.wide{grid-column:1/-1}
 .hint{grid-column:span 2;margin:0;color:var(--grey);font-size:14px;align-self:center}
 [data-for][hidden]{display:none}

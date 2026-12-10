@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stochastoshi: crypto price paths with geometric Brownian motion</title>
-<meta name="claude:search" content="Stochastoshi is an interactive Monte Carlo simulator that projects possible cryptocurrency prices with geometric Brownian motion and richer models: fat tails, jump diffusion, GARCH and historical bootstrap. It backtests the models on past prices, checks whether returns are normal, estimates the chance of reaching a price target, shows investment risk in USD or BDT and compares coins. Swiss timetable styling: white, black and signal red with large numerals.">
+<meta name="claude:search" content="Stochastoshi is an interactive Monte Carlo simulator that projects possible cryptocurrency prices with geometric Brownian motion and richer models: fat tails, jump diffusion, GARCH and historical bootstrap. It backtests the models on past prices, checks whether returns are normal, estimates the chance of reaching a price target, shows investment risk in any world currency and compares coins. Swiss timetable styling: white, black and signal red with large numerals.">
 <meta name="description" content="Simulate possible cryptocurrency prices with geometric Brownian motion and richer models, then test them against what really happened.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Stochastoshi">
@@ -12,6 +12,7 @@
 <meta property="og:description" content="Simulate possible cryptocurrency prices with geometric Brownian motion and richer models, then test them against what really happened.">
 <meta name="theme-color" content="#e4002b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem("stochastoshi-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
@@ -20,7 +21,14 @@
 <body>
 
 <header class="band top">
-  <p class="brand"><a href="/">Stochastoshi</a></p>
+  <div class="topbar">
+    <p class="brand"><a href="/">Stochastoshi</a></p>
+    <div class="theme" role="group" aria-label="Appearance">
+      <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
   <h1 id="title">Bitcoin in 30 days</h1>
   <p class="lede">A Monte Carlo simulation of possible prices. Each line is one random future; the shaded bands show where most of them land. Pick a model, start from a past date to see how it would have done, and check its record below.</p>
   <p class="status" id="status" role="status">Loading the latest prices…</p>
@@ -157,14 +165,12 @@
       <legend>Display</legend>
       <div class="grid">
         <label>Show amounts in
-          <select id="currency">
-            <option value="USD">US dollars ($)</option>
-            <option value="BDT">Bangladeshi taka (৳)</option>
-          </select>
+          <select id="currency"><option value="USD">US Dollar (USD)</option></select>
+          <small id="curNote">Loading world currencies…</small>
         </label>
-        <label>Exchange rate, taka per dollar
-          <input id="fx" type="number" min="1" step="any" inputmode="decimal" value="122">
-          <small id="fxNote">Switch to taka to load today’s rate</small>
+        <label><span id="fxLbl">Exchange rate</span>
+          <input id="fx" type="number" min="0" step="any" inputmode="decimal" value="1" disabled>
+          <small id="fxNote">Prices are in US dollars</small>
         </label>
       </div>
     </fieldset>
