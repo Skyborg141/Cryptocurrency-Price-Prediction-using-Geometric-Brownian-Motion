@@ -2,9 +2,7 @@
 
 Crypto price paths with geometric Brownian motion, in the browser.
 
-A static web version of
-[Cryptocurrency Price Prediction using Geometric Brownian Motion](https://github.com/Skyborg141/Cryptocurrency-Price-Prediction-using-Geometric-Brownian-Motion).
-Everything the notebook does runs in the browser, so there is no build step and no backend.
+A Monte Carlo simulator for cryptocurrency prices, with backtests against real data. Plain HTML, CSS and JavaScript: no build step and no backend.
 
 ## What it does
 
@@ -80,4 +78,4 @@ vercel --prod   # publish to the production URL
 
 ## License
 
-MIT, same as the notebook.
+MIT.
