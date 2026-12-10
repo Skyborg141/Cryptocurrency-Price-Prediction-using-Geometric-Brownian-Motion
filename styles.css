@@ -62,6 +62,8 @@ code{overflow-wrap:anywhere}
 .cap{font-size:14px;color:var(--grey);margin-top:6px}
 .verdict{margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:15px}
 .verdict b{font-weight:800}
+.verdict{transition:opacity .45s ease,transform .45s ease}
+.verdict.pending{opacity:0;transform:translateY(6px)}
 .chartwrap{border-top:3px solid var(--ink);padding-top:14px}
 #pathFig{min-height:clamp(320px,48vh,540px)}
 .tip{position:absolute;pointer-events:none;background:var(--bg);border:1.5px solid var(--ink);padding:8px 10px;font-size:13px;line-height:1.45;white-space:nowrap;z-index:2}

@@ -68,6 +68,29 @@ const shortDate = t => new Date(t).toLocaleDateString('en-US', { month: 'short',
 const longDate = t => new Date(t).toLocaleDateString(undefined, { dateStyle: 'medium' });
 function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
+/* ---------- motion ---------- */
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const FULL = { path: 1, band: 1, actual: 1 };
+Object.assign(state, { anim: FULL, histK: 1, covK: 1, coinK: 1, playDay: null, figs: {} });
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const ease = k => 1 - (1 - k) ** 3;
+const tweens = {};
+// Calls frame(elapsed ms) every animation frame until ms have passed; the last call has elapsed >= ms.
+function tween(key, ms, frame) {
+  cancelAnimationFrame(tweens[key]);
+  const t0 = performance.now();
+  const step = now => { const t = now - t0; frame(t); if (t < ms) tweens[key] = requestAnimationFrame(step); };
+  tweens[key] = requestAnimationFrame(step);
+}
+const stopTween = key => cancelAnimationFrame(tweens[key]);
+// Counts a headline number from its previous value to the new one.
+function countTo(el, key, to, fmt) {
+  const from = state.figs[key]; state.figs[key] = to;
+  if (from == null || !Number.isFinite(from) || from === to || reduceMotion.matches) { stopTween('n-' + key); el.textContent = fmt(to); return; }
+  tween('n-' + key, 500, t => { el.textContent = fmt(from + (to - from) * ease(clamp01(t / 500))); });
+}
+
 /* ---------- background workers, with a same-thread fallback ---------- */
 
 function runLocal(type, payload) { return type === 'cov' ? E.coverage(payload) : payload.map(p => (p ? E.simulate(p) : null)); }
@@ -195,15 +218,19 @@ function drawPaths() {
   if (v.hist) { ctx.strokeStyle = c.line; ctx.lineWidth = 1; const x0 = Math.round(x(0)) + 0.5; line(ctx, [[x0, T], [x0, T + ph]]); }
 
   ctx.save();
-  ctx.beginPath(); ctx.rect(x(0), T, (x(xmax) - x(0)) * state.reveal + 1, ph); ctx.clip();
+  const an = state.anim, playing = state.playDay != null;
+  const clipW = playing ? x(state.playDay) - x(0) : (x(xmax) - x(0)) * an.path;
+  ctx.beginPath(); ctx.rect(x(0), T, clipW + 1, ph); ctx.clip();
   const band = (a, b, fill) => {
     ctx.beginPath();
     for (let t = 0; t < sim.W; t++) ctx.lineTo(x(t), y(a[t]));
     for (let t = sim.W - 1; t >= 0; t--) ctx.lineTo(x(t), y(b[t]));
     ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
   };
+  ctx.globalAlpha = an.band;
   band(sim.p5, sim.p95, c.b90);
   band(sim.p25, sim.p75, c.b50);
+  ctx.globalAlpha = 1;
 
   const drawn = Math.min(sim.M, MAX_DRAWN);
   ctx.strokeStyle = c.ink; ctx.lineWidth = 1; ctx.globalAlpha = Math.max(0.07, Math.min(0.35, 16 / drawn));
@@ -225,11 +252,20 @@ function drawPaths() {
   ctx.setLineDash([]);
   ctx.strokeStyle = c.red; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   line(ctx, Array.from(sim.p50, (val, t) => [x(t), y(val)]));
-  if (v.actual) { ctx.strokeStyle = c.ink; ctx.lineWidth = 2.5; line(ctx, v.actual.map((val, t) => [x(t), y(val)])); }
+  if (v.actual) {
+    const n = playing ? Math.min(v.actual.length, state.playDay + 1) : Math.round(an.actual * (v.actual.length - 1)) + 1;
+    if (n > 1) { ctx.strokeStyle = c.ink; ctx.lineWidth = 2.5; line(ctx, v.actual.slice(0, n).map((val, t) => [x(t), y(val)])); }
+  }
   ctx.restore();
 
   if (v.hist) { ctx.strokeStyle = c.ink; ctx.lineWidth = 2; line(ctx, v.hist.prices.map((val, i) => [x(v.hist.x0 + i), y(val)])); }
 
+  if (playing) {
+    const xx = Math.round(x(state.playDay)) + 0.5, right = xx > W - 70;
+    ctx.strokeStyle = c.red; ctx.lineWidth = 1.5; line(ctx, [[xx, T], [xx, T + ph]]);
+    ctx.fillStyle = c.red; ctx.font = '700 13px Archivo, Arial, sans-serif'; ctx.textBaseline = 'top';
+    ctx.textAlign = right ? 'right' : 'left'; ctx.fillText(`Day ${state.playDay}`, xx + (right ? -6 : 6), T + 2);
+  }
   if (state.hover != null) {
     const d = state.hover, xx = Math.round(x(d)) + 0.5;
     ctx.strokeStyle = c.ink; ctx.lineWidth = 1; line(ctx, [[xx, T], [xx, T + ph]]);
@@ -245,7 +281,7 @@ function drawPaths() {
 }
 
 function hover(e) {
-  const sim = state.sim, v = state.view; if (!sim || !geo) return;
+  const sim = state.sim, v = state.view; if (!sim || !geo || state.playDay != null) return;
   const r = pathCv.getBoundingClientRect(), mx = e.clientX - r.left;
   if (mx < geo.L - 4 || mx > geo.W - geo.R + 4) return unhover();
   const d = Math.max(geo.xmin, Math.min(geo.xmax, Math.round(geo.xmin + ((mx - geo.L) / geo.pw) * (geo.xmax - geo.xmin))));
@@ -272,19 +308,20 @@ pathCv.addEventListener('pointerleave', unhover);
 const targetUSD = () => (parseFloat(F.targetIn.value) || 0) / rate();
 const amountUSD = () => (parseFloat(F.amount.value) || 0) / rate();
 
-function drawHist() {
+// col: prices on one day while playing day by day; otherwise the end prices.
+function drawHist(col) {
   const sim = state.sim; if (!sim) return;
   const { ctx, W, H, narrow } = setupCanvas($('histCanvas'));
   const c = palette(), S0 = sim.S0, f = sim.finals;
   let lo = E.quantile(f, 0.005), hi = E.quantile(f, 0.995);
   if (!(hi > lo)) { lo *= 0.95; hi = hi * 1.05 || 1; }
   const nb = narrow ? 24 : 40, bw = (hi - lo) / nb, counts = new Array(nb).fill(0);
-  for (const val of f) counts[Math.max(0, Math.min(nb - 1, Math.floor((val - lo) / bw)))]++;
+  for (const val of col || f) counts[Math.max(0, Math.min(nb - 1, Math.floor((val - lo) / bw)))]++;
   const maxC = Math.max(...counts);
   const L = 4, R = 4, T = 6, Bm = 28, pw = W - L - R, ph = H - T - Bm;
   const x = val => L + ((val - lo) / (hi - lo)) * pw;
   for (let i = 0; i < nb; i++) {
-    const v0 = lo + i * bw, h = (counts[i] / maxC) * ph, above = v0 + bw / 2 > S0;
+    const v0 = lo + i * bw, h = (counts[i] / maxC) * ph * state.histK, above = v0 + bw / 2 > S0;
     ctx.fillStyle = above ? c.ink : c.grey; ctx.globalAlpha = above ? 1 : 0.45;
     ctx.fillRect(x(v0) + 1, T + ph - h, Math.max(1, pw / nb - 2), h);
   }
@@ -292,7 +329,7 @@ function drawHist() {
   ctx.strokeStyle = c.ink; ctx.lineWidth = 2; line(ctx, [[L, T + ph + 1], [W - R, T + ph + 1]]);
   const tg = targetUSD();
   if (tg > lo && tg < hi) { ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; line(ctx, [[x(tg), T], [x(tg), T + ph]]); ctx.setLineDash([]); }
-  ctx.strokeStyle = c.red; ctx.lineWidth = 3; const xm = x(E.quantile(f, 0.5)); line(ctx, [[xm, T], [xm, T + ph]]);
+  ctx.strokeStyle = c.red; ctx.lineWidth = 3; const xm = x(col ? sim.p50[state.playDay] : E.quantile(f, 0.5)); line(ctx, [[xm, T], [xm, T + ph]]);
   ctx.fillStyle = c.grey; ctx.textBaseline = 'top';
   for (const t of niceTicks(lo, hi, narrow ? 3 : 5)) {
     const xx = x(t);
@@ -367,14 +404,14 @@ function investRows(sim) {
   ];
 }
 
-function renderNumbers() {
+function renderNumbers(fresh) {
   const sim = state.sim, p = state.p, N = sim.N, v = chartView();
   const med = E.quantile(sim.finals, 0.5);
   $('title').textContent = offset() > 0 && v.t0 ? `${coinName()} from ${longDate(v.t0)}, ${N} days` : `${coinName()} in ${N} day${N === 1 ? '' : 's'}`;
-  $('kMedian').textContent = money(med);
+  countTo($('kMedian'), 'med', med, money);
   $('kMedianCap').textContent = `Median price on day ${N}, ${signedPct(med / sim.S0 - 1)} from the start`;
   $('kRange').textContent = `${compact(E.quantile(sim.finals, 0.05))} – ${compact(E.quantile(sim.finals, 0.95))}`;
-  $('kUp').textContent = pct(sim.up);
+  countTo($('kUp'), 'up', sim.up, v => pct(v));
   $('annVol').textContent = `≈ ${(p.sigma * Math.sqrt(365)).toFixed(1)}% a year`;
   $('lamHint').textContent = `About ${Math.round((parseFloat(F.lam.value) || 0) * 365)} jumps a year`;
   const ab = (parseFloat(F.alpha.value) || 0) + (parseFloat(F.beta.value) || 0);
@@ -392,6 +429,7 @@ function renderNumbers() {
       bt.textContent = `Started ${longDate(v.t0)}. ${v.actual.length - 1} of the ${N} days have happened so far; the real price is drawn in black.`;
     }
     bt.hidden = false;
+    if (fresh && !reduceMotion.matches) { bt.classList.add('pending'); setTimeout(() => bt.classList.remove('pending'), 1650); }
   } else bt.hidden = true;
 
   const names = [modelName(sim.model), state.cmp && modelName(state.cmp.model)];
@@ -448,7 +486,8 @@ async function runCoverage() {
         ? `A ${p.days}-day horizon leaves too little history to test. With ${d.prices.length} days of prices, try ${maxN} days ahead or fewer.`
         : 'Not enough price history to run backtests.'}</p>`;
     } else renderScores();
-    drawCov();
+    if (out.ok && !reduceMotion.matches) tween('cov', 1100, t => { state.covK = clamp01(t / 1000); drawCov(); });
+    else { state.covK = 1; drawCov(); }
   } catch (err) {
     if (seq === covSeq) $('scores').innerHTML = `<p class="empty">Backtests failed: ${err.message}</p>`;
   }
@@ -480,7 +519,7 @@ function drawCov() {
   for (const t of yt) { const yy = Math.round(y(t)) + 0.5; line(ctx, [[L, yy], [W - R, yy]]); ctx.fillText(signedPct(t, 0), L - 8, yy); }
   ctx.strokeStyle = c.ink; ctx.setLineDash([5, 4]); line(ctx, [[L, y(0)], [W - R, y(0)]]); ctx.setLineDash([]);
   const bw = Math.max(2, Math.min(14, (pw / rows.length) * 0.6));
-  for (const r of rows) {
+  for (const r of rows.slice(0, Math.ceil(state.covK * rows.length))) {
     const xx = x(r.t);
     ctx.fillStyle = c.b90; ctx.fillRect(xx - bw / 2, y(r.q95), bw, y(r.q5) - y(r.q95));
     ctx.fillStyle = c.b50; ctx.fillRect(xx - bw / 2, y(r.q75), bw, y(r.q25) - y(r.q75));
@@ -593,7 +632,9 @@ async function runCoinCompare(fromButton) {
     if (seq !== coinSeq) return;
     state.coinB = { a, b, sa: out[0], sb: out[1] };
     $('coinOut').hidden = false;
-    renderCoinTable(); drawCoin();
+    renderCoinTable();
+    if (fromButton && !reduceMotion.matches) tween('coin', 800, t => { state.coinK = ease(clamp01(t / 800)); drawCoin(); });
+    else { state.coinK = 1; drawCoin(); }
   } catch (err) {
     errEl.textContent = `Couldn’t compare: ${err.name === 'AbortError' ? 'the price request timed out' : err.message}. Try again in a minute.`;
     errEl.hidden = false;
@@ -624,6 +665,7 @@ function drawCoin() {
   const x = d => L + (d / N) * pw, y = v => T + ph - ((v - lo) / (hi - lo)) * ph;
   ctx.fillStyle = c.grey; ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (const t of yt) { const yy = Math.round(y(t)) + 0.5; line(ctx, [[L, yy], [W - R, yy]]); ctx.fillText(signedPct(t, 0), L - 6, yy); }
+  ctx.save(); ctx.beginPath(); ctx.rect(L, 0, pw * state.coinK + 1, H); ctx.clip();
   ctx.beginPath();
   for (let t = 0; t < A.W; t++) ctx.lineTo(x(t), y(A.p5[t] / A.S0 - 1));
   for (let t = A.W - 1; t >= 0; t--) ctx.lineTo(x(t), y(A.p95[t] / A.S0 - 1));
@@ -632,6 +674,7 @@ function drawCoin() {
   ctx.strokeStyle = c.red; ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5;
   for (const arr of [Bs.p5, Bs.p95]) line(ctx, rel(Bs, arr).map((v, t) => [x(t), y(v)]));
   ctx.setLineDash([]); ctx.lineWidth = 2.5; line(ctx, rel(Bs, Bs.p50).map((v, t) => [x(t), y(v)]));
+  ctx.restore();
   ctx.strokeStyle = c.ink; ctx.lineWidth = 2; line(ctx, [[L, T + ph + 1], [W - R, T + ph + 1]]);
   ctx.fillStyle = c.grey; ctx.textBaseline = 'top';
   for (const d of niceTicks(0, N, narrow ? 3 : 5).filter(Number.isInteger)) {
@@ -691,8 +734,7 @@ function readInputs() {
   return errs.length ? null : p;
 }
 
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-let runSeq = 0, animId = 0;
+let runSeq = 0;
 async function run(animate) {
   updateModelFields();
   const p = readInputs(); if (!p) return;
@@ -703,18 +745,15 @@ async function run(animate) {
   catch (err) { $('formErr').textContent = `The simulation failed: ${err.message}`; $('formErr').hidden = false; return; }
   if (seq !== runSeq) return;
   state.p = p; state.sim = out[0]; state.cmp = out[1];
-  renderNumbers(); renderSteps(); renderNormal(); drawHist(); drawNormal();
-  cancelAnimationFrame(animId);
-  if (!animate || reduceMotion.matches) { state.reveal = 1; drawPaths(); }
-  else {
-    const t0 = performance.now();
-    const step = now => {
-      const k = Math.min(1, (now - t0) / 900);
-      state.reveal = 1 - (1 - k) ** 3; drawPaths();
-      if (k < 1) animId = requestAnimationFrame(step);
-    };
-    animId = requestAnimationFrame(step);
-  }
+  stopPlay(true);
+  renderNumbers(animate); renderSteps(); renderNormal(); drawNormal();
+  if (!animate || reduceMotion.matches) { stopTween('run'); state.anim = FULL; state.histK = 1; drawPaths(); drawHist(); }
+  else tween('run', 1700, t => {
+    // Paths sweep forward, then the bands fade in, then the real price (in a backtest) draws over them.
+    state.anim = { path: ease(clamp01(t / 900)), band: ease(clamp01((t - 450) / 600)), actual: ease(clamp01((t - 950) / 700)) };
+    state.histK = ease(clamp01((t - 200) / 700));
+    drawPaths(); drawHist();
+  });
   syncURL();
   scheduleCoverage();
   if (state.coinB) runCoinCompare(false);
@@ -734,6 +773,7 @@ F.amount.addEventListener('input', () => { renderTargetTables(); syncURL(); });
 
 function rerender() {
   if (!state.sim) return;
+  state.figs = {};
   renderNumbers(); renderSteps(); drawPaths(); drawHist(); renderCoinTable(); drawCoin(); syncURL();
 }
 F.currency.addEventListener('change', async () => {
@@ -844,6 +884,42 @@ async function loadFx() {
   }
 }
 
+/* ---------- play day by day ---------- */
+
+const playBtn = $('playBtn');
+function stopPlay(silent) {
+  if (state.playDay == null) return;
+  stopTween('play'); state.playDay = null;
+  playBtn.textContent = 'Play day by day';
+  if (!silent && state.sim) { state.figs = {}; renderNumbers(false); drawPaths(); drawHist(); }
+}
+function showDay(d) {
+  const sim = state.sim, col = new Float64Array(sim.M);
+  let up = 0;
+  for (let m = 0; m < sim.M; m++) { col[m] = sim.S[m * sim.W + d]; if (col[m] > sim.S0) up++; }
+  $('kMedian').textContent = money(sim.p50[d]);
+  $('kMedianCap').textContent = `Median price on day ${d}, ${signedPct(sim.p50[d] / sim.S0 - 1)} from the start`;
+  $('kRange').textContent = `${compact(sim.p5[d])} – ${compact(sim.p95[d])}`;
+  $('kUp').textContent = pct(up / sim.M);
+  return col;
+}
+playBtn.addEventListener('click', () => {
+  if (!state.sim) return;
+  if (state.playDay != null) { stopPlay(); return; }
+  stopTween('run'); stopTween('n-med'); stopTween('n-up');
+  unhover();
+  state.anim = FULL; state.histK = 1; state.playDay = 0;
+  playBtn.textContent = 'Stop';
+  const N = state.sim.N, ms = Math.min(8000, Math.max(3000, N * 120));
+  let last = -1;
+  tween('play', ms + 800, t => {
+    if (state.playDay == null) return;
+    const d = Math.min(N, Math.floor((t / ms) * N));
+    if (d !== last) { last = d; state.playDay = d; const col = showDay(d); drawPaths(); drawHist(col); }
+    if (t >= ms + 800) stopPlay();
+  });
+});
+
 /* ---------- shareable links ---------- */
 
 const LINK = { c: 'coin', w: 'window', m: 'model', k: 'compare', s0: 'S0', mu: 'mu', sg: 'sigma', d: 'days', n: 'paths', sd: 'seed',
@@ -888,7 +964,7 @@ $('csvBtn').addEventListener('click', () => {
 
 $('pngBtn').addEventListener('click', () => {
   if (!state.sim) return;
-  state.hover = null; tip.hidden = true; state.reveal = 1; drawPaths();
+  stopPlay(); stopTween('run'); state.hover = null; tip.hidden = true; state.anim = FULL; drawPaths();
   const cv = pathCv, dpr = cv.width / cv.getBoundingClientRect().width, c = palette();
   const head = Math.round(78 * dpr), foot = Math.round(40 * dpr);
   const out = document.createElement('canvas');
