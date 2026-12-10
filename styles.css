@@ -43,7 +43,7 @@ code{overflow-wrap:anywhere}
 .empty{color:var(--grey)}
 
 /* header */
-.top{border-top:12px solid var(--ink);padding-bottom:12px}
+.top{padding-bottom:12px}
 .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-bottom:18px}
 .mode{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:2px solid var(--ink);background:transparent;color:var(--ink);display:inline-grid;place-items:center;flex:none}
 .mode:hover{background:var(--field);border-color:var(--ink);color:var(--ink)}
@@ -161,7 +161,7 @@ table{border-collapse:collapse;width:100%}
 pre{background:var(--field);border-left:4px solid var(--red);padding:12px 14px;margin:0 0 16px;font-size:15px}
 pre code{font-family:Archivo,sans-serif;font-weight:600}
 
-.foot{border-top:12px solid var(--ink);font-size:14px;color:var(--grey)}
+.foot{font-size:14px;color:var(--grey)}
 .foot p{margin:0}
 
 @media (max-width:900px){
