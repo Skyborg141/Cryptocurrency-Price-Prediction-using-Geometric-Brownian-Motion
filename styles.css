@@ -45,11 +45,12 @@ code{overflow-wrap:anywhere}
 /* header */
 .top{border-top:12px solid var(--ink);padding-bottom:12px}
 .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-bottom:18px}
-.theme{display:inline-flex;border:2px solid var(--ink)}
-.theme button{min-height:40px;padding:0 14px;border:0;background:transparent;color:var(--ink);font-size:14px}
-.theme button+button{border-left:2px solid var(--ink)}
-.theme button:hover{background:var(--field);color:var(--ink)}
-.theme button[aria-pressed=true],.theme button[aria-pressed=true]:hover{background:var(--ink);color:var(--bg)}
+.mode{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:2px solid var(--ink);background:transparent;color:var(--ink);display:inline-grid;place-items:center;flex:none}
+.mode:hover{background:var(--field);border-color:var(--ink);color:var(--ink)}
+.mode svg{display:block}
+.mode .sun{display:none}
+.mode.ready svg{animation:modeSpin .4s ease}
+@keyframes modeSpin{from{transform:rotate(-120deg) scale(.6);opacity:0}to{transform:none;opacity:1}}
 .brand{margin:0;font-stretch:125%;font-weight:800;font-size:17px}
 .brand a{text-decoration:none}
 .brand a::after{content:"";display:inline-block;width:.5em;height:.5em;background:var(--red);margin-left:.35em}

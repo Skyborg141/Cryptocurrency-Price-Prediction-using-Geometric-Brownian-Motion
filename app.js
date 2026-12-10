@@ -1054,18 +1054,28 @@ $('pngBtn').addEventListener('click', () => {
   out.toBlob(b => b && download(b, `${fileBase()}.png`), 'image/png');
 });
 
-/* ---------- appearance: auto, light or dark ---------- */
+/* ---------- appearance: light or dark ---------- */
 
+// Follows the device until the visitor picks the other look; picking the device's own look again goes back to following it.
 const THEME_KEY = 'stochastoshi-theme';
-const themeBtns = document.querySelectorAll('[data-theme-set]');
-function setTheme(t, save) {
-  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-  else { t = 'auto'; document.documentElement.removeAttribute('data-theme'); }
-  themeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === t)));
-  if (save) { try { t === 'auto' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch (err) { /* storage unavailable */ } }
+const modeBtn = $('modeBtn'), darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+const shownTheme = () => document.documentElement.getAttribute('data-theme') || (darkMQ.matches ? 'dark' : 'light');
+function paintMode() {
+  const dark = shownTheme() === 'dark', label = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  modeBtn.querySelector('.sun').style.display = dark ? 'block' : 'none';
+  modeBtn.querySelector('.moon').style.display = dark ? 'none' : 'block';
+  modeBtn.setAttribute('aria-label', label); modeBtn.title = label;
 }
-themeBtns.forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeSet, true)));
-setTheme(document.documentElement.getAttribute('data-theme') || 'auto', false);
+modeBtn.addEventListener('click', () => {
+  const next = shownTheme() === 'dark' ? 'light' : 'dark', device = darkMQ.matches ? 'dark' : 'light';
+  if (next === device) document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', next);
+  try { next === device ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, next); } catch (err) { /* storage unavailable */ }
+  modeBtn.classList.add('ready');
+  paintMode();
+});
+darkMQ.addEventListener('change', paintMode);
+paintMode();
 
 /* ---------- redraw on resize and theme change ---------- */
 
