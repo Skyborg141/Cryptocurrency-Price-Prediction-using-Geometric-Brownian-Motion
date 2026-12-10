@@ -154,6 +154,17 @@ table{border-collapse:collapse;width:100%}
 .steps .dn{color:var(--red)}
 
 /* how it works */
+.modelhint{grid-column:1/-1;margin:0;font-size:15px;max-width:80ch}
+.modelhint span{display:block;color:var(--grey)}
+.models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(20px,4vw,56px);margin:0 0 24px}
+.models>div{border-top:1px solid var(--line);padding:14px 0}
+.models dt{font-weight:700;margin-bottom:4px}
+.models dd{margin:0;max-width:62ch}
+.maths{border-top:2px solid var(--ink);padding-top:4px}
+.maths summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:44px;width:max-content}
+.maths summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.eqs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px clamp(20px,4vw,56px);padding-top:8px}
+.eqs h3{font-size:14px;margin:8px 0 6px;color:var(--grey)}
 .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,56px)}
 .cols p{max-width:62ch;margin:0 0 14px}
 .cols h3{margin-top:22px}
@@ -168,7 +179,7 @@ pre code{font-family:Archivo,sans-serif;font-weight:600}
   .result,.record{grid-template-columns:minmax(0,1fr)}
   .figs{flex-direction:row;flex-wrap:wrap;gap:18px 32px}
   .verdict{flex-basis:100%}
-  .split,.cols,#target .split,#ends{grid-template-columns:minmax(0,1fr)}
+  .split,.cols,#target .split,#ends,.models,.eqs{grid-template-columns:minmax(0,1fr)}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:600px){

@@ -104,6 +104,7 @@
         <label>Compare with
           <select id="compare"></select>
         </label>
+        <p class="modelhint" id="modelHint"></p>
         <label data-for="t">Tail thickness ν
           <input id="nu" type="number" min="2.1" max="100" step="any" inputmode="decimal">
           <small>Lower means fatter tails</small>
@@ -128,7 +129,6 @@
         <label data-for="garch">Volatility right now, %/day
           <input id="g0" type="number" min="0" max="30" step="any" inputmode="decimal">
         </label>
-        <p class="hint" data-for="boot">Historical bootstrap draws each day’s return from the coin’s real daily returns in the selected history, shifted to the drift below. It ignores the volatility input.</p>
       </div>
     </fieldset>
 
@@ -273,33 +273,27 @@
 
 <section class="band how" id="how" aria-labelledby="howH">
   <h2 id="howH">How the models work</h2>
-  <div class="cols">
-    <div>
-      <h3>Geometric Brownian motion</h3>
-      <p>A price grows at a steady drift μ while random shocks scaled by the volatility σ push it around:</p>
-      <pre><code>dS = μ·S·dt + σ·S·dW</code></pre>
-      <p>The Euler step moves forward one day at a time with a standard normal shock <i>Z</i>:</p>
-      <pre><code>S(t+1) = S(t) · (1 + μ·Δt + σ·√Δt·Z)</code></pre>
-      <p>The exact log-normal step solves the equation instead of approximating it, so prices can never go negative:</p>
-      <pre><code>S(t+1) = S(t) · exp((μ − σ²/2)·Δt + σ·√Δt·Z)</code></pre>
-      <h3>Fat tails</h3>
-      <p>Same step, but <i>Z</i> comes from a Student-t distribution with ν degrees of freedom, rescaled to the same variance. Small ν gives more extreme days. ν is fitted by maximum likelihood.</p>
-      <h3>Jump diffusion (Merton)</h3>
-      <p>GBM plus sudden jumps that arrive at random, λ per day on average, each with a normally distributed size. Days more than three robust standard deviations from normal count as jumps when fitting; the rest is ordinary volatility.</p>
-      <pre><code>S(t+1) = S(t) · exp(μ − σd²/2 − λk + σd·Z + J)</code></pre>
+  <p class="note">Every model starts from the starting price and simulates thousands of possible days ahead. They differ only in how each day’s move is drawn.</p>
+  <dl class="models">
+    <div><dt>GBM, Euler step and exact step</dt><dd>The classic model: a steady trend (the drift) plus random daily noise from a bell curve (the volatility). The Euler step is a simple day-by-day approximation; the exact step solves the equation, so prices can never fall below zero.</dd></div>
+    <div><dt>Fat tails</dt><dd>Like GBM, but very big up and down days happen more often than a bell curve allows, as they do in crypto.</dd></div>
+    <div><dt>Jump diffusion</dt><dd>GBM plus occasional sudden crashes or spikes, the kind a hack, a ban or a big approval can cause.</dd></div>
+    <div><dt>Changing volatility</dt><dd>Calm and wild stretches come in runs: a big move today makes big moves tomorrow more likely, and things slowly settle back down.</dd></div>
+    <div><dt>Historical bootstrap</dt><dd>No formula at all. Each simulated day replays a randomly chosen real day from the coin’s history.</dd></div>
+    <div><dt>Where the inputs come from</dt><dd>Daily closing prices from CoinGecko, with Coinbase as a fallback. Drift, volatility and each model’s extra settings are estimated from the history you choose, and you can edit all of them.</dd></div>
+  </dl>
+  <details class="maths">
+    <summary>Show the maths</summary>
+    <div class="eqs">
+      <div><h3>GBM</h3><pre><code>dS = μ·S·dt + σ·S·dW</code></pre></div>
+      <div><h3>Euler step</h3><pre><code>S(t+1) = S(t) · (1 + μ·Δt + σ·√Δt·Z)</code></pre></div>
+      <div><h3>Exact step</h3><pre><code>S(t+1) = S(t) · exp((μ − σ²/2)·Δt + σ·√Δt·Z)</code></pre></div>
+      <div><h3>Fat tails</h3><pre><code>Z ~ Student-t(ν), scaled to variance 1</code></pre></div>
+      <div><h3>Jump diffusion</h3><pre><code>S(t+1) = S(t) · exp(μ − σd²/2 − λk + σd·Z + J)</code></pre></div>
+      <div><h3>Changing volatility (GARCH)</h3><pre><code>σ²(t+1) = ω + α·ε(t)² + β·σ²(t)</code></pre></div>
+      <div><h3>Estimates from prices</h3><pre><code>r = ln(P(t) / P(t−1)),  σ = sd(r),  μ = mean(r) + σ²/2</code></pre></div>
     </div>
-    <div>
-      <h3>Changing volatility (GARCH)</h3>
-      <p>Volatility reacts to recent shocks and slowly returns to its long-run level σ, so calm and wild stretches come in runs:</p>
-      <pre><code>σ²(t+1) = ω + α·ε(t)² + β·σ²(t),  ω = σ²·(1 − α − β)</code></pre>
-      <p>α and β are fitted by maximum likelihood, and the simulation starts from today’s fitted volatility.</p>
-      <h3>Historical bootstrap</h3>
-      <p>No distribution at all: each simulated day reuses a randomly chosen real day from the history, keeping its fat tails and skew.</p>
-      <h3>Estimating from data</h3>
-      <p>Live prices are daily closes from CoinGecko, with Coinbase as a fallback. From the daily log returns <i>r</i> = ln(P<sub>t</sub> / P<sub>t−1</sub>), σ is their standard deviation and μ = mean(<i>r</i>) + σ²/2.</p>
-      <p>Everything runs in your browser. The same seed and inputs always give the same paths, and the link button saves them in the address.</p>
-    </div>
-  </div>
+  </details>
 </section>
 </main>
 

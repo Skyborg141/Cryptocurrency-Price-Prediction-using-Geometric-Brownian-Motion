@@ -31,6 +31,14 @@ const MODELS = [
   ['boot', 'Historical bootstrap'],
 ];
 const modelName = id => (MODELS.find(m => m[0] === id) || [id, id])[1];
+const MODEL_INFO = {
+  euler: 'The classic model: a steady trend plus random bell-curve noise, stepped forward one day at a time.',
+  exact: 'The classic model solved exactly, so prices can never fall below zero.',
+  t: 'Like GBM, but very big up and down days happen more often than a bell curve allows.',
+  jump: 'GBM plus occasional sudden crashes or spikes.',
+  garch: 'Calm and wild stretches come in runs: a big move today makes big moves tomorrow more likely.',
+  boot: 'Each simulated day replays a random real day from the selected history, shifted to the drift below. It ignores the volatility input.',
+};
 const coinById = id => COINS.find(c => c.id === id) || COINS[0];
 
 const state = {
@@ -720,6 +728,9 @@ function setInputs(p) {
 }
 
 function updateModelFields() {
+  const m = F.model.value, cm = F.compare.value;
+  $('modelHint').innerHTML = `<b>${modelName(m)}:</b> ${MODEL_INFO[m]}` +
+    (cm !== 'none' && cm !== m ? `<span>Compared with ${modelName(cm)}: ${MODEL_INFO[cm]}</span>` : '');
   const used = new Set([F.model.value, F.compare.value]);
   document.querySelectorAll('[data-for]').forEach(el => { el.hidden = !used.has(el.dataset.for); });
   const hasData = !!curData();
@@ -780,7 +791,7 @@ let debounce = 0;
 const later = (fn, ms = 220) => { clearTimeout(debounce); debounce = setTimeout(fn, ms); };
 for (const id of ['S0', 'mu', 'sigma', 'days', 'paths', 'seed', 'nu', 'lam', 'muJ', 'sJ', 'alpha', 'beta', 'g0'])
   F[id].addEventListener('input', () => later(() => run(false)));
-F.model.addEventListener('change', () => run(true));
+F.model.addEventListener('change', () => { updateModelFields(); run(true); });
 F.compare.addEventListener('change', () => run(true));
 $('form').addEventListener('submit', e => { e.preventDefault(); run(true); });
 $('rerun').addEventListener('click', () => { F.seed.value = 1 + Math.floor(Math.random() * 999999); run(true); });
