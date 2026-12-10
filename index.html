@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stochastoshi: crypto price paths with geometric Brownian motion</title>
-<meta name="claude:search" content="Stochastoshi is an interactive Monte Carlo simulator that projects possible cryptocurrency prices with geometric Brownian motion. Pick a coin, load its recent prices, set drift, volatility, horizon and number of paths, and see a fan chart of simulated paths, a histogram of end prices, summary statistics and one path worked step by step. Swiss timetable styling: white, black and signal red with large numerals.">
-<meta name="description" content="Simulate thousands of possible cryptocurrency price paths with geometric Brownian motion, right in your browser.">
+<meta name="claude:search" content="Stochastoshi is an interactive Monte Carlo simulator that projects possible cryptocurrency prices with geometric Brownian motion and richer models: fat tails, jump diffusion, GARCH and historical bootstrap. It backtests the models on past prices, checks whether returns are normal, estimates the chance of reaching a price target, shows investment risk in USD or BDT and compares coins. Swiss timetable styling: white, black and signal red with large numerals.">
+<meta name="description" content="Simulate possible cryptocurrency prices with geometric Brownian motion and richer models, then test them against what really happened.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Stochastoshi: crypto price paths with geometric Brownian motion">
 <meta property="og:site_name" content="Stochastoshi">
-<meta property="og:description" content="Simulate thousands of possible cryptocurrency price paths with geometric Brownian motion, right in your browser.">
+<meta property="og:title" content="Stochastoshi: crypto price paths with geometric Brownian motion">
+<meta property="og:description" content="Simulate possible cryptocurrency prices with geometric Brownian motion and richer models, then test them against what really happened.">
 <meta name="theme-color" content="#e4002b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,8 +22,11 @@
 <header class="band top">
   <p class="brand"><a href="/">Stochastoshi</a></p>
   <h1 id="title">Bitcoin in 30 days</h1>
-  <p class="lede">A Monte Carlo simulation of possible prices, built on geometric Brownian motion. Each line is one random future; the shaded bands show where most of them land.</p>
+  <p class="lede">A Monte Carlo simulation of possible prices. Each line is one random future; the shaded bands show where most of them land. Pick a model, start from a past date to see how it would have done, and check its record below.</p>
   <p class="status" id="status" role="status">Loading the latest prices…</p>
+  <nav class="jump scroll" aria-label="Sections">
+    <a href="#inputs">Inputs</a><a href="#target">Price target and investment</a><a href="#ends">End prices</a><a href="#record">Track record</a><a href="#normal">Are returns normal?</a><a href="#coins">Compare coins</a><a href="#steps">One path</a><a href="#how">How it works</a>
+  </nav>
 </header>
 
 <main>
@@ -39,112 +42,258 @@
     </div>
     <div class="num">
       <div class="mid" id="kUp">—</div>
-      <div class="cap" id="kUpCap">Chance of ending above today’s price</div>
+      <div class="cap" id="kUpCap">Chance of ending above the starting price</div>
     </div>
+    <p class="verdict" id="btNote" hidden></p>
   </div>
   <div class="chartwrap">
     <div class="fig" id="pathFig">
       <canvas id="pathCanvas" aria-label="Fan chart of simulated price paths" role="img"></canvas>
       <div class="tip" id="tip" hidden></div>
     </div>
-    <p class="legend">
-      <span><i class="sw med"></i>Median</span>
-      <span><i class="sw b50"></i>Middle 50%</span>
-      <span><i class="sw b90"></i>Middle 90%</span>
-      <span><i class="sw now"></i>Today’s price</span>
-      <span id="drawnNote"></span>
-    </p>
+    <p class="legend" id="legend"></p>
+    <div class="actions">
+      <button type="button" class="ghost" id="linkBtn">Copy link to this simulation</button>
+      <button type="button" class="ghost" id="pngBtn">Download chart as PNG</button>
+      <button type="button" class="ghost" id="csvBtn">Download paths as CSV</button>
+    </div>
+    <p class="linkbox" id="linkBox" hidden><label>Copy this link<input id="linkOut" readonly></label></p>
   </div>
 </section>
 
-<section class="band inputs" aria-labelledby="inH">
+<section class="band inputs" id="inputs" aria-labelledby="inH">
   <h2 id="inH">Inputs</h2>
-  <form id="form" class="grid" autocomplete="off">
-    <label>Coin
-      <select id="coin"></select>
-    </label>
-    <label>History used for estimates
-      <select id="window">
-        <option value="90">Last 90 days</option>
-        <option value="180">Last 180 days</option>
-        <option value="365" selected>Last 365 days</option>
-      </select>
-    </label>
-    <div class="btns">
-      <button type="button" id="loadBtn">Load live prices</button>
-      <button type="button" id="nbBtn" class="ghost">Use notebook values</button>
-    </div>
-    <label>Starting price, USD
-      <input id="S0" type="number" min="0" step="any" inputmode="decimal">
-    </label>
-    <label>Daily drift μ, %
-      <input id="mu" type="number" step="any" inputmode="decimal">
-    </label>
-    <label>Daily volatility σ, %
-      <input id="sigma" type="number" min="0" max="30" step="any" inputmode="decimal">
-      <small id="annVol"></small>
-    </label>
-    <label>Days ahead
-      <input id="days" type="number" min="1" max="365" step="1">
-    </label>
-    <label>Number of paths
-      <input id="paths" type="number" min="10" max="5000" step="10">
-    </label>
-    <label>Update rule
-      <select id="method">
-        <option value="euler">Notebook (Euler step)</option>
-        <option value="exact">Exact log-normal step</option>
-      </select>
-    </label>
-    <label>Random seed
-      <input id="seed" type="number" step="1">
-    </label>
-    <div class="btns solo">
-      <button type="button" id="rerun">Run with a new seed</button>
-      <button type="button" id="csvBtn" class="ghost">Download paths as CSV</button>
-    </div>
+  <form id="form" autocomplete="off">
+    <fieldset>
+      <legend>Data</legend>
+      <div class="grid">
+        <label>Coin
+          <select id="coin"></select>
+        </label>
+        <label>History used for estimates
+          <select id="window">
+            <option value="90">Last 90 days</option>
+            <option value="180">Last 180 days</option>
+            <option value="365" selected>Last 365 days</option>
+          </select>
+        </label>
+        <div class="btns">
+          <button type="button" id="loadBtn">Load live prices</button>
+          <button type="button" id="nbBtn" class="ghost">Use notebook values</button>
+        </div>
+        <label class="wide">Start the simulation from
+          <input id="offset" type="range" min="0" max="0" step="1" value="0">
+          <small id="offsetLabel">Today</small>
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Model</legend>
+      <div class="grid">
+        <label>Model
+          <select id="model"></select>
+        </label>
+        <label>Compare with
+          <select id="compare"></select>
+        </label>
+        <label data-for="t">Tail thickness ν
+          <input id="nu" type="number" min="2.1" max="100" step="any" inputmode="decimal">
+          <small>Lower means fatter tails</small>
+        </label>
+        <label data-for="jump">Jumps per day λ
+          <input id="lam" type="number" min="0" max="1" step="any" inputmode="decimal">
+          <small id="lamHint"></small>
+        </label>
+        <label data-for="jump">Average jump, %
+          <input id="muJ" type="number" min="-50" max="50" step="any" inputmode="decimal">
+        </label>
+        <label data-for="jump">Jump size spread, %
+          <input id="sJ" type="number" min="0" max="50" step="any" inputmode="decimal">
+        </label>
+        <label data-for="garch">Reaction to shocks α
+          <input id="alpha" type="number" min="0" max="1" step="any" inputmode="decimal">
+        </label>
+        <label data-for="garch">Persistence β
+          <input id="beta" type="number" min="0" max="1" step="any" inputmode="decimal">
+          <small id="halfLife"></small>
+        </label>
+        <label data-for="garch">Volatility right now, %/day
+          <input id="g0" type="number" min="0" max="30" step="any" inputmode="decimal">
+        </label>
+        <p class="hint" data-for="boot">Historical bootstrap draws each day’s return from the coin’s real daily returns in the selected history, shifted to the drift below. It ignores the volatility input.</p>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Simulation</legend>
+      <div class="grid">
+        <label>Starting price, USD
+          <input id="S0" type="number" min="0" step="any" inputmode="decimal">
+        </label>
+        <label>Daily drift μ, %
+          <input id="mu" type="number" step="any" inputmode="decimal">
+        </label>
+        <label>Daily volatility σ, %
+          <input id="sigma" type="number" min="0" max="30" step="any" inputmode="decimal">
+          <small id="annVol"></small>
+        </label>
+        <label>Days ahead
+          <input id="days" type="number" min="1" max="365" step="1">
+        </label>
+        <label>Number of paths
+          <input id="paths" type="number" min="10" max="5000" step="10">
+        </label>
+        <label>Random seed
+          <input id="seed" type="number" step="1">
+        </label>
+        <div class="btns">
+          <button type="button" id="rerun">Run with a new seed</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Display</legend>
+      <div class="grid">
+        <label>Show amounts in
+          <select id="currency">
+            <option value="USD">US dollars ($)</option>
+            <option value="BDT">Bangladeshi taka (৳)</option>
+          </select>
+        </label>
+        <label>Exchange rate, taka per dollar
+          <input id="fx" type="number" min="1" step="any" inputmode="decimal" value="122">
+          <small id="fxNote">Switch to taka to load today’s rate</small>
+        </label>
+      </div>
+    </fieldset>
   </form>
   <p class="err" id="formErr" role="alert" hidden></p>
 </section>
 
-<section class="band split" aria-label="Distribution of end prices">
-  <div>
-    <h2>Where the paths end</h2>
-    <div class="fig small" id="histFig"><canvas id="histCanvas" role="img" aria-label="Histogram of simulated end prices"></canvas></div>
-    <p class="legend"><span><i class="sw b-up"></i>Ends above today</span><span><i class="sw b-dn"></i>Ends below today</span><span><i class="sw med"></i>Median</span></p>
-  </div>
-  <div>
-    <h2>Summary</h2>
-    <table class="sum"><tbody id="sumBody"></tbody></table>
+<section class="band" id="target" aria-labelledby="tH">
+  <h2 id="tH">Price target and your money</h2>
+  <div class="split">
+    <div>
+      <div class="grid two">
+        <label><span id="targetLbl">Target price, USD</span>
+          <input id="targetIn" type="number" min="0" step="any" inputmode="decimal">
+        </label>
+        <label><span id="amountLbl">Amount invested, USD</span>
+          <input id="amount" type="number" min="0" step="any" inputmode="decimal" value="1000">
+        </label>
+      </div>
+      <table class="sum"><tbody id="targetBody"></tbody></table>
+    </div>
+    <div>
+      <table class="sum"><tbody id="investBody"></tbody></table>
+      <p class="note small">Value at risk: the loss you would exceed on only 1 day in 20, here 1 path in 20. Expected shortfall: the average loss across that worst 5%. Biggest drop: the largest fall from a high point along each path, even if the price recovers by the end.</p>
+    </div>
   </div>
 </section>
 
-<section class="band" aria-labelledby="stepH">
+<section class="band split" id="ends" aria-label="Distribution of end prices">
+  <div>
+    <h2>Where the paths end</h2>
+    <div class="fig small" id="histFig"><canvas id="histCanvas" role="img" aria-label="Histogram of simulated end prices"></canvas></div>
+    <p class="legend"><span><i class="sw b-up"></i>Ends above the start</span><span><i class="sw b-dn"></i>Ends below the start</span><span><i class="sw med"></i>Median</span><span><i class="sw now"></i>Your target</span></p>
+  </div>
+  <div>
+    <h2>Summary</h2>
+    <table class="sum" id="sumTable"><thead id="sumHead"></thead><tbody id="sumBody"></tbody></table>
+  </div>
+</section>
+
+<section class="band" id="record" aria-labelledby="recH">
+  <h2 id="recH">Track record on past prices</h2>
+  <p class="note">Each bar is one backtest: the model is fitted on the history before a start date, simulates the next days, and the dot shows what the price really did. A well-calibrated model catches about 90% of dots inside the light bars and about 50% inside the dark middle.</p>
+  <div class="record">
+    <div class="scores" id="scores"><p class="empty">Load live prices to test the model on past data.</p></div>
+    <div>
+      <div class="fig small" id="covFig"><canvas id="covCanvas" role="img" aria-label="Backtest ranges and real outcomes"></canvas></div>
+      <p class="legend"><span><i class="sw b90"></i>Middle 90% forecast</span><span><i class="sw b50"></i>Middle 50% forecast</span><span><i class="dot"></i>Real outcome inside</span><span><i class="dot out"></i>Outside the 90% band</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="normal" aria-labelledby="nH">
+  <h2 id="nH">Are the returns normal?</h2>
+  <p class="note">GBM assumes daily log returns follow a bell curve. Here are the coin’s real daily returns against that curve. Points bending away from the line at the ends of the Q-Q plot are the fat tails: big days happen far more often than the bell curve allows.</p>
+  <div class="trio" id="normWrap">
+    <div>
+      <h3>Daily returns and the normal curve</h3>
+      <div class="fig small" id="retFig"><canvas id="retCanvas" role="img" aria-label="Histogram of daily returns with normal curve"></canvas></div>
+    </div>
+    <div>
+      <h3>Q-Q plot</h3>
+      <div class="fig small" id="qqFig"><canvas id="qqCanvas" role="img" aria-label="Quantile-quantile plot of returns against the normal distribution"></canvas></div>
+    </div>
+    <div>
+      <h3>By the numbers</h3>
+      <table class="sum"><tbody id="normBody"><tr><td class="empty">Load live prices to see the coin’s real returns.</td></tr></tbody></table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="coins" aria-labelledby="cH">
+  <h2 id="cH">Compare coins</h2>
+  <p class="note">Both coins use the selected model, horizon and seed, with inputs estimated from each coin’s own price history, starting today. Changes are shown in percent so different price levels line up.</p>
+  <div class="grid cmpbar">
+    <label>Compare with
+      <select id="coinB"></select>
+    </label>
+    <div class="btns"><button type="button" id="coinBtn">Compare coins</button></div>
+  </div>
+  <div class="split" id="coinOut" hidden>
+    <div>
+      <div class="fig small" id="coinFig"><canvas id="coinCanvas" role="img" aria-label="Simulated percent change for two coins"></canvas></div>
+      <p class="legend" id="coinLegend"></p>
+    </div>
+    <div class="scroll"><table class="sum wide-t" id="coinTable"></table></div>
+  </div>
+  <p class="err" id="coinErr" hidden></p>
+</section>
+
+<section class="band" id="steps" aria-labelledby="stepH">
   <h2 id="stepH">One path, step by step</h2>
-  <p class="note">The first simulated path, laid out like the notebook’s table: a uniform draw <i>u</i>, turned into a normal shock with the inverse normal function, then applied to the price.</p>
+  <p class="note">The first simulated path of the selected model, laid out like the notebook’s table. The notebook turns a uniform draw <i>u</i> into a normal shock with NORMINV(<i>u</i>, 0, σ), which equals σ·<i>z</i> with <i>z</i> = NORMINV(<i>u</i>, 0, 1). Fat-tail and bootstrap models draw <i>z</i> another way, so they have no <i>u</i>.</p>
   <div class="scroll tbl">
     <table class="steps">
-      <thead><tr><th>Step <i>i</i></th><th>Uniform <i>u</i> = RAND()</th><th>Shock = NORMINV(<i>u</i>, 0, σ)</th><th>Price change</th><th>Price</th></tr></thead>
+      <thead><tr><th>Step <i>i</i></th><th>Date</th><th>Uniform <i>u</i> = RAND()</th><th>Standard shock <i>z</i></th><th>Price change</th><th>Price</th></tr></thead>
       <tbody id="stepBody"></tbody>
     </table>
   </div>
 </section>
 
-<section class="band how" aria-labelledby="howH">
-  <h2 id="howH">How the model works</h2>
+<section class="band how" id="how" aria-labelledby="howH">
+  <h2 id="howH">How the models work</h2>
   <div class="cols">
     <div>
-      <p>Geometric Brownian motion treats a price as growing at a steady drift μ while being pushed around by random shocks scaled by the volatility σ:</p>
+      <h3>Geometric Brownian motion</h3>
+      <p>A price grows at a steady drift μ while random shocks scaled by the volatility σ push it around:</p>
       <pre><code>dS = μ·S·dt + σ·S·dW</code></pre>
-      <p>The notebook steps forward one day at a time, drawing a standard normal shock <i>Z</i> for each day:</p>
+      <p>The notebook steps forward one day at a time with a standard normal shock <i>Z</i>:</p>
       <pre><code>S(t+1) = S(t) · (1 + μ·Δt + σ·√Δt·Z)</code></pre>
       <p>The exact log-normal step solves the equation instead of approximating it, so prices can never go negative:</p>
       <pre><code>S(t+1) = S(t) · exp((μ − σ²/2)·Δt + σ·√Δt·Z)</code></pre>
+      <h3>Fat tails</h3>
+      <p>Same step, but <i>Z</i> comes from a Student-t distribution with ν degrees of freedom, rescaled to the same variance. Small ν gives more extreme days. ν is fitted by maximum likelihood.</p>
+      <h3>Jump diffusion (Merton)</h3>
+      <p>GBM plus sudden jumps that arrive at random, λ per day on average, each with a normally distributed size. Days more than three robust standard deviations from normal count as jumps when fitting; the rest is ordinary volatility.</p>
+      <pre><code>S(t+1) = S(t) · exp(μ − σd²/2 − λk + σd·Z + J)</code></pre>
     </div>
     <div>
-      <p>When you load live prices, the site takes daily closing prices from CoinGecko and measures the log return of each day, <i>r</i> = ln(P<sub>t</sub> / P<sub>t−1</sub>). Volatility σ is the standard deviation of those returns, and drift is μ = mean(<i>r</i>) + σ²/2.</p>
+      <h3>Changing volatility (GARCH)</h3>
+      <p>Volatility reacts to recent shocks and slowly returns to its long-run level σ, so calm and wild stretches come in runs:</p>
+      <pre><code>σ²(t+1) = ω + α·ε(t)² + β·σ²(t),  ω = σ²·(1 − α − β)</code></pre>
+      <p>α and β are fitted by maximum likelihood, and the simulation starts from today’s fitted volatility.</p>
+      <h3>Historical bootstrap</h3>
+      <p>No distribution at all: each simulated day reuses a randomly chosen real day from the history, keeping its fat tails and skew.</p>
+      <h3>Estimating from data</h3>
+      <p>Live prices are daily closes from CoinGecko, with Coinbase as a fallback. From the daily log returns <i>r</i> = ln(P<sub>t</sub> / P<sub>t−1</sub>), σ is their standard deviation and μ = mean(<i>r</i>) + σ²/2.</p>
       <p>The notebook’s original inputs were a starting price of $21,500, zero drift and a daily volatility of 0.9658%, simulated over 30 days with 100 paths.</p>
-      <p>Everything runs in your browser. With the same seed and inputs you get the same paths, so you can change one input and compare.</p>
+      <p>Everything runs in your browser. The same seed and inputs always give the same paths, and the link button saves them in the address.</p>
     </div>
   </div>
 </section>
@@ -154,6 +303,7 @@
   <p>Stochastoshi 2026 inc.</p>
 </footer>
 
+<script src="engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

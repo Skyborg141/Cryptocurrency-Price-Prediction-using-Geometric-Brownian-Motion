@@ -8,20 +8,37 @@ Everything the notebook does runs in the browser, so there is no build step and 
 
 ## What it does
 
-- Loads recent daily prices for a coin (CoinGecko, with Coinbase as a fallback) and estimates daily drift μ and volatility σ from log returns
-- Simulates up to 5,000 price paths over 1–365 days with a seeded random generator, so results are reproducible
-- Offers two update rules: the notebook's Euler step `S(t+1) = S(t)·(1 + μΔt + σ√Δt·Z)` and the exact log-normal step `S(t+1) = S(t)·exp((μ − σ²/2)Δt + σ√Δt·Z)`
-- Draws a fan chart (paths, 50% and 90% bands, median), a histogram of end prices and a summary table
-- Shows the first path step by step, like the notebook's table: `RAND()` → `NORMINV(u, 0, σ)` → price change → price
-- Exports all paths as CSV
-- "Use notebook values" restores the original inputs: S0 = 21,500, μ = 0, σ = 0.00965817443, 30 days, 100 paths
+**Simulate**
+- Loads a year of daily prices for 7 coins (CoinGecko, with Coinbase as a fallback) and estimates every input from the selected history
+- Six models: the notebook's GBM Euler step, exact log-normal GBM, fat tails (Student-t), jump diffusion (Merton), changing volatility (GARCH(1,1)) and a historical bootstrap
+- Overlay a second model on the same chart to compare them
+- Fan chart with real price history before the start, 50% and 90% bands, median and hover values
+- Up to 5,000 paths over 1–365 days, seeded so runs are reproducible; simulations run in a Web Worker
+
+**Test the model**
+- Backtest mode: start the simulation from any past date and see what the price really did, with its percentile among the simulated paths
+- Track record: rolling backtests across the year report how often real outcomes landed inside the 50% and 90% bands
+- Normality check: histogram of real daily returns against the normal curve, a Q-Q plot, skew, excess kurtosis, 3σ days and a Jarque–Bera test
+
+**Answer practical questions**
+- Chance of reaching a target price at any time before the horizon, and of being beyond it at the end
+- Investment view: median value, profit or loss, value at risk, expected shortfall and biggest drop along the way
+- Amounts in US dollars or Bangladeshi taka (live rate, editable)
+- Compare two coins in percent terms
+
+**Share**
+- Every input is saved in the address, so a copied link opens the same simulation
+- Download the chart as PNG or every path as CSV
+- One path laid out step by step like the notebook's table: `RAND()` → `NORMINV` → price change → price
 
 ## Files
 
 ```
 index.html     page
 styles.css     styles (light and dark)
-app.js         simulation, charts, data loading
+engine.js      models, fitting, simulation, backtests
+worker.js      runs engine.js in the background
+app.js         page logic, charts, data loading
 favicon.svg
 vercel.json    Vercel settings: clean URLs and security headers
 .gitignore
