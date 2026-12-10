@@ -8,7 +8,7 @@ A Monte Carlo simulator for cryptocurrency prices, with backtests against real d
 
 **Simulate**
 - Loads a year of daily prices for 7 coins (CoinGecko, with Coinbase as a fallback) and estimates every input from the selected history
-- Six models: the notebook's GBM Euler step, exact log-normal GBM, fat tails (Student-t), jump diffusion (Merton), changing volatility (GARCH(1,1)) and a historical bootstrap
+- Six models: GBM with an Euler step, exact log-normal GBM, fat tails (Student-t), jump diffusion (Merton), changing volatility (GARCH(1,1)) and a historical bootstrap
 - Overlay a second model on the same chart to compare them
 - Fan chart with real price history before the start, 50% and 90% bands, median and hover values
 - Up to 5,000 paths over 1–365 days, seeded so runs are reproducible; simulations run in a Web Worker
@@ -27,7 +27,7 @@ A Monte Carlo simulator for cryptocurrency prices, with backtests against real d
 **Share**
 - Every input is saved in the address, so a copied link opens the same simulation
 - Download the chart as PNG or every path as CSV
-- One path laid out step by step like the notebook's table: `RAND()` → `NORMINV` → price change → price
+- One path laid out step by step: `RAND()` → `NORMINV` → price change → price
 
 ## Files
 
@@ -58,7 +58,7 @@ python -m http.server 8000
 2. Sign in at https://vercel.com with GitHub.
 3. **Add New → Project**, then **Import** the repo. If it isn't listed, choose **Adjust GitHub App Permissions** and give Vercel access to it.
 4. Set **Framework Preset** to **Other**. Leave Build Command, Output Directory and Install Command empty. Root Directory stays `./`
-   (or the subfolder name, for example `web`, if you put the site inside the notebook repo).
+   (or the subfolder name, for example `web`, if the site sits in a subfolder).
 5. Click **Deploy**. The site goes live at `https://stochastoshi.vercel.app (set the Vercel project name to `stochastoshi`)`.
 
 Every push to the main branch redeploys automatically; other branches get preview URLs.

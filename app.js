@@ -7,8 +7,8 @@ const E = window.Engine;
 
 /* ---------- constants ---------- */
 
-// The notebook's original inputs: S0 = 21500, mu = 0, sigma = 0.00965817443 per day, 30 days, 100 paths.
-const NOTEBOOK = { S0: 21500, mu: 0, sigma: 0.965817443, days: 30, paths: 100, model: 'euler', seed: 2023 };
+// Example inputs, shown until live prices load and kept if they can't be loaded.
+const EXAMPLE = { S0: 21500, mu: 0, sigma: 0.965817443, days: 30, paths: 1000, model: 'euler', seed: 2023 };
 const MODEL_DEFAULTS = { nu: 4, lam: 0.02, muJ: -2, sJ: 6, alpha: 0.08, beta: 0.9 };
 const MAX_DRAWN = 300;
 const DAY = 864e5;
@@ -23,7 +23,7 @@ const COINS = [
   { id: 'litecoin', name: 'Litecoin', cb: 'LTC-USD' },
 ];
 const MODELS = [
-  ['euler', 'GBM, notebook step'],
+  ['euler', 'GBM, Euler step'],
   ['exact', 'GBM, exact log-normal step'],
   ['t', 'Fat tails (Student-t)'],
   ['jump', 'Jump diffusion (Merton)'],
@@ -34,7 +34,6 @@ const modelName = id => (MODELS.find(m => m[0] === id) || [id, id])[1];
 const coinById = id => COINS.find(c => c.id === id) || COINS[0];
 
 const state = {
-  mode: 'live',            // 'live' uses fetched prices, 'notebook' uses the notebook's fixed inputs
   data: {},                // price history by coin id
   p: null, sim: null, cmp: null,
   reveal: 1, hover: null, view: null,
@@ -131,14 +130,14 @@ const line = (ctx, pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ct
 
 /* ---------- data helpers ---------- */
 
-const curData = () => (state.mode === 'notebook' ? null : state.data[F.coin.value] || null);
+const curData = () => state.data[F.coin.value] || null;
 const offset = () => parseInt(F.offset.value, 10) || 0;
 const endIndex = d => Math.max(1, d.prices.length - 1 - offset());
 function estWindow(d) {
   const e = endIndex(d), w = parseInt(F.window.value, 10);
   return d.prices.slice(Math.max(0, e - w), e + 1);
 }
-const coinName = () => (state.mode === 'notebook' ? 'Bitcoin' : coinById(F.coin.value).name);
+const coinName = () => coinById(F.coin.value).name;
 
 /* ---------- main chart ---------- */
 
@@ -814,37 +813,22 @@ async function loadLive(opts = {}) {
   say(`Loading ${coin.name} prices…`);
   try {
     const d = await getData(coin, opts.force);
-    const wasNotebook = state.mode === 'notebook';
-    state.mode = 'live';
     setupOffset();
     if (opts.offset != null) { F.offset.value = Math.min(opts.offset, +F.offset.max); offsetLabel(); }
-    if (!opts.keepInputs) {
-      applyEstimate();
-      if (wasNotebook || +F.paths.value === NOTEBOOK.paths) F.paths.value = 1000;
-    }
+    if (!opts.keepInputs) applyEstimate();
     const last = d.prices.length - 1;
     say(`${coin.name} at ${money(d.prices[last])} from ${d.src}, ${new Date(d.ts[last]).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}. Inputs are estimated from the selected history.`);
     run(true);
   } catch (err) {
-    say(`Couldn’t load live prices for ${coin.name} (${err.name === 'AbortError' ? 'the request timed out' : err.message}). The chart uses the values below, which you can still edit.`, true);
+    say(`Couldn’t load live prices for ${coin.name} (${err.name === 'AbortError' ? 'the request timed out' : err.message}). The chart shows example values instead, which you can edit. Try again in a minute.`, true);
     if (!state.sim) run(false);
   } finally { loadBtn.disabled = false; }
-}
-
-function useNotebook() {
-  state.mode = 'notebook';
-  F.coin.value = 'bitcoin'; F.compare.value = 'none';
-  setInputs({ ...NOTEBOOK, ...MODEL_DEFAULTS, g0: NOTEBOOK.sigma });
-  setupOffset();
-  say('Using the notebook’s original inputs: Bitcoin from $21,500, zero drift, 0.9658% daily volatility, 100 paths over 30 days.');
-  run(true);
 }
 
 F.coin.addEventListener('change', () => { F.offset.value = 0; state.targetAuto = true; loadLive(); });
 F.window.addEventListener('change', () => { if (curData()) { applyEstimate(); run(true); } else run(false); });
 F.offset.addEventListener('input', () => { offsetLabel(); later(() => { applyEstimate(); run(false); }, 150); });
 loadBtn.addEventListener('click', () => loadLive({ force: true }));
-$('nbBtn').addEventListener('click', useNotebook);
 $('coinBtn').addEventListener('click', () => runCoinCompare(true));
 
 async function loadFx() {
@@ -869,7 +853,6 @@ function linkQuery() {
   for (const [k, id] of Object.entries(LINK)) if (F[id].value !== '') q.set(k, F[id].value);
   if (offset() > 0) q.set('o', offset());
   if (!state.targetAuto && F.targetIn.value) q.set('t', F.targetIn.value);
-  if (state.mode === 'notebook') q.set('nb', '1');
   return q.toString();
 }
 function syncURL() {
@@ -935,7 +918,7 @@ F.coinB.innerHTML = COINS.map(c => `<option value="${c.id}">${c.name}</option>`)
 F.coinB.value = 'ethereum';
 F.model.innerHTML = MODELS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('');
 F.compare.innerHTML = '<option value="none">Nothing</option>' + MODELS.map(([id, name]) => `<option value="${id}">${name}</option>`).join('');
-setInputs({ ...NOTEBOOK, ...MODEL_DEFAULTS, g0: NOTEBOOK.sigma });
+setInputs({ ...EXAMPLE, ...MODEL_DEFAULTS, g0: EXAMPLE.sigma });
 setupOffset();
 
 const q = new URLSearchParams(location.search);
@@ -948,8 +931,8 @@ if (q.has('s0')) {
   }
   if (q.has('t')) { F.targetIn.value = q.get('t'); state.targetAuto = false; }
   state.lastRate = rate();
-  if (q.get('nb') === '1') { state.mode = 'notebook'; say('Opened a shared simulation using the notebook’s inputs.'); run(true); }
-  else { run(false); loadLive({ keepInputs: true, offset: parseInt(q.get('o'), 10) || 0 }); }
+  run(false);
+  loadLive({ keepInputs: true, offset: parseInt(q.get('o'), 10) || 0 });
 } else {
   run(false);
   loadLive();

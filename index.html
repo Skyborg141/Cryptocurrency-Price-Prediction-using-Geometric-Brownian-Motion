@@ -79,7 +79,6 @@
         </label>
         <div class="btns">
           <button type="button" id="loadBtn">Load live prices</button>
-          <button type="button" id="nbBtn" class="ghost">Use notebook values</button>
         </div>
         <label class="wide">Start the simulation from
           <input id="offset" type="range" min="0" max="0" step="1" value="0">
@@ -257,7 +256,7 @@
 
 <section class="band" id="steps" aria-labelledby="stepH">
   <h2 id="stepH">One path, step by step</h2>
-  <p class="note">The first simulated path of the selected model, laid out like the notebook’s table. The notebook turns a uniform draw <i>u</i> into a normal shock with NORMINV(<i>u</i>, 0, σ), which equals σ·<i>z</i> with <i>z</i> = NORMINV(<i>u</i>, 0, 1). Fat-tail and bootstrap models draw <i>z</i> another way, so they have no <i>u</i>.</p>
+  <p class="note">The first simulated path of the selected model, one day per row. A uniform random number <i>u</i> becomes a standard normal shock <i>z</i> = NORMINV(<i>u</i>, 0, 1), which moves the price. The fat-tail and bootstrap models draw <i>z</i> another way, so they have no <i>u</i>.</p>
   <div class="scroll tbl">
     <table class="steps">
       <thead><tr><th>Step <i>i</i></th><th>Date</th><th>Uniform <i>u</i> = RAND()</th><th>Standard shock <i>z</i></th><th>Price change</th><th>Price</th></tr></thead>
@@ -273,7 +272,7 @@
       <h3>Geometric Brownian motion</h3>
       <p>A price grows at a steady drift μ while random shocks scaled by the volatility σ push it around:</p>
       <pre><code>dS = μ·S·dt + σ·S·dW</code></pre>
-      <p>The notebook steps forward one day at a time with a standard normal shock <i>Z</i>:</p>
+      <p>The Euler step moves forward one day at a time with a standard normal shock <i>Z</i>:</p>
       <pre><code>S(t+1) = S(t) · (1 + μ·Δt + σ·√Δt·Z)</code></pre>
       <p>The exact log-normal step solves the equation instead of approximating it, so prices can never go negative:</p>
       <pre><code>S(t+1) = S(t) · exp((μ − σ²/2)·Δt + σ·√Δt·Z)</code></pre>
@@ -292,7 +291,6 @@
       <p>No distribution at all: each simulated day reuses a randomly chosen real day from the history, keeping its fat tails and skew.</p>
       <h3>Estimating from data</h3>
       <p>Live prices are daily closes from CoinGecko, with Coinbase as a fallback. From the daily log returns <i>r</i> = ln(P<sub>t</sub> / P<sub>t−1</sub>), σ is their standard deviation and μ = mean(<i>r</i>) + σ²/2.</p>
-      <p>The notebook’s original inputs were a starting price of $21,500, zero drift and a daily volatility of 0.9658%, simulated over 30 days with 100 paths.</p>
       <p>Everything runs in your browser. The same seed and inputs always give the same paths, and the link button saves them in the address.</p>
     </div>
   </div>
